@@ -1,0 +1,19 @@
+name: polyhedral_dice_example
+description: Demo and benchmark app for polyhedral_dice.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  polyhedral_dice:
+    path: ..
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

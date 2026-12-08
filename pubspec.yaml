@@ -1,0 +1,40 @@
+name: polyhedral_dice
+description: Native 3D polyhedral dice (d4–d20, d100) for Flutter. Rapier physics runs off the UI isolate, flutter_scene renders it, and rolls can land on predetermined results.
+version: 0.1.0
+repository: https://github.com/hugoalves-dev/polyhedral_dice
+issue_tracker: https://github.com/hugoalves-dev/polyhedral_dice/issues
+screenshots:
+  - description: Six d20 at rest after a natural roll.
+    path: doc/screenshots/d20.png
+  - description: Six d12 after a roll.
+    path: doc/screenshots/d12.png
+  - description: Pentagonal-trapezohedron d10 dice.
+    path: doc/screenshots/d10.png
+  - description: d4 dice, read from the top corner.
+    path: doc/screenshots/d4.png
+  - description: 200 d100 forced onto predetermined results while the UI keeps running.
+    path: doc/screenshots/d100_stress.png
+
+topics:
+  - dice
+  - 3d
+  - physics
+  - game
+  - rpg
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene: ^0.24.6
+  flutter_scene_rapier: ^0.5.2
+  scene: ^0.4.2
+  vector_math: ^2.2.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
