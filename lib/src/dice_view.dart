@@ -45,14 +45,15 @@ class DiceRollStats {
 @immutable
 class DiceRollResult {
   const DiceRollResult({
-    required this.type,
+    required this.dice,
     required this.results,
     required this.stats,
   });
 
-  final DieType type;
+  /// The type of each die, in roll order.
+  final List<DieType> dice;
 
-  /// One 1-based result per die, in roll order.
+  /// One 1-based result per die, in the order of [dice].
   final List<int> results;
 
   final DiceRollStats stats;
@@ -90,62 +91,98 @@ class DiceController extends ChangeNotifier {
     DieType type, {
     int count = 1,
     List<int>? results,
-  }) async {
+  }) {
     if (count < 1) throw RangeError.value(count, 'count', 'Must be positive');
-    if (results != null && results.length != count) {
+    return rollPool(List.filled(count, type), results: results);
+  }
+
+  /// Rolls a pool that may mix die types, such as two d6 and a d20.
+  ///
+  /// Works like [roll]; [results] holds one value per entry of [dice].
+  /// Throws [DiceRendererUnavailableException] when an attached [DiceView]
+  /// cannot render, for example on a device without Flutter GPU.
+  Future<DiceRollResult> rollPool(
+    List<DieType> dice, {
+    List<int>? results,
+  }) async {
+    if (dice.isEmpty) throw ArgumentError.value(dice, 'dice', 'Is empty');
+    if (results != null && results.length != dice.length) {
       throw ArgumentError.value(results, 'results', 'Need one per die');
     }
     final watch = Stopwatch()..start();
     final roll = ++_rolls;
     _rolling = true;
     notifyListeners();
-
-    final bodies = [for (var i = 0; i < count; i++) ...type.bodies];
-    final (halfWidth, halfDepth) = _view?._arena ?? (6.0, 4.5);
-    final recording = await simulateDice(
-      DiceSimulationRequest(
-        bodies: bodies,
-        launches: scatterDice(
-          bodies.length,
-          _random,
+    try {
+      final bodies = [for (final type in dice) ...type.bodies];
+      final (halfWidth, halfDepth) = _view?._arena ?? (6.0, 4.5);
+      final recording = await simulateDice(
+        DiceSimulationRequest(
+          bodies: bodies,
+          launches: scatterDice(
+            bodies.length,
+            _random,
+            halfWidth: halfWidth,
+            halfDepth: halfDepth,
+          ),
+          values: results == null
+              ? null
+              : [
+                  for (var i = 0; i < dice.length; i++)
+                    ...dice[i].bodyValues(results[i]),
+                ],
           halfWidth: halfWidth,
           halfDepth: halfDepth,
         ),
-        values: results == null
-            ? null
-            : [for (final result in results) ...type.bodyValues(result)],
-        halfWidth: halfWidth,
-        halfDepth: halfDepth,
-      ),
-    );
-    final waitTime = watch.elapsed;
-    await _view?._play(recording);
+      );
+      final waitTime = watch.elapsed;
+      await _view?._play(recording);
 
-    final perResult = type.bodies.length;
-    final result = DiceRollResult(
-      type: type,
-      results: [
-        for (var i = 0; i < count; i++)
-          type.resultOf(
-            recording.values.sublist(i * perResult, (i + 1) * perResult),
-          ),
-      ],
-      stats: DiceRollStats(
-        simulationTime: recording.simulationTime,
-        waitTime: waitTime,
-        steps: recording.steps,
-        settled: recording.settled,
-        bodyCount: bodies.length,
-        totalTime: watch.elapsed,
-      ),
-    );
-    if (roll == _rolls) {
-      _rolling = false;
-      _lastResult = result;
-      notifyListeners();
+      var offset = 0;
+      final rolled = <int>[];
+      for (final type in dice) {
+        final parts = type.bodies.length;
+        rolled.add(
+          type.resultOf(recording.values.sublist(offset, offset + parts)),
+        );
+        offset += parts;
+      }
+      final result = DiceRollResult(
+        dice: List.unmodifiable(dice),
+        results: List.unmodifiable(rolled),
+        stats: DiceRollStats(
+          simulationTime: recording.simulationTime,
+          waitTime: waitTime,
+          steps: recording.steps,
+          settled: recording.settled,
+          bodyCount: bodies.length,
+          totalTime: watch.elapsed,
+        ),
+      );
+      if (roll == _rolls) _lastResult = result;
+      return result;
+    } finally {
+      if (roll == _rolls) {
+        _rolling = false;
+        notifyListeners();
+      }
     }
-    return result;
   }
+
+  /// Jumps the roll on screen to its final frame. [roll] and [rollPool]
+  /// complete right away.
+  void skipAnimation() => _view?._finishPlayback();
+}
+
+/// Thrown when a [DiceView] cannot render, typically because Flutter GPU is
+/// not available on the device or not enabled for the app.
+class DiceRendererUnavailableException implements Exception {
+  const DiceRendererUnavailableException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'DiceRendererUnavailableException: $cause';
 }
 
 /// Renders the dice a [DiceController] rolls, on a table that fills the
@@ -177,10 +214,11 @@ class DiceView extends StatefulWidget {
 class _DiceViewState extends State<DiceView> {
   static const _halfDepth = 3.6;
 
-  final _scene = Scene();
+  late final Scene _scene;
   final _meshes = <DieBody, Future<Mesh>>{};
   final _dice = <Node>[];
   Node? _table;
+  final _readiness = Completer<void>();
   bool _ready = false;
   (double, double) _arena = (6, _halfDepth);
   DiceRecording? _recording;
@@ -191,9 +229,21 @@ class _DiceViewState extends State<DiceView> {
   void initState() {
     super.initState();
     widget.controller._view = this;
-    Scene.initializeStaticResources().then((_) {
-      if (mounted) setState(() => _ready = true);
-    });
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await Scene.initializeStaticResources();
+      _scene = Scene();
+    } catch (error) {
+      // No Flutter GPU: an unsupported device, the flag missing, or tests.
+      _readiness.completeError(DiceRendererUnavailableException(error));
+      _readiness.future.ignore();
+      return;
+    }
+    _readiness.complete();
+    if (mounted) setState(() => _ready = true);
   }
 
   @override
@@ -232,6 +282,13 @@ class _DiceViewState extends State<DiceView> {
   }
 
   Future<void> _play(DiceRecording recording) async {
+    await _readiness.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => throw const DiceRendererUnavailableException(
+        'Flutter Scene did not initialize within 10 seconds',
+      ),
+    );
+    if (!mounted) return;
     _finishPlayback();
     final meshes = await Future.wait([
       for (final body in recording.bodies) _meshFor(body),

@@ -67,10 +67,18 @@ final forced = await controller.roll(
 );
 print(forced.results); // [42, 100]
 print(forced.stats.simulationTime);
+
+// Mix die types in one throw.
+final pool = await controller.rollPool(
+  [DieType.d6, DieType.d6, DieType.d20],
+  results: [3, 5, 19],
+);
 ```
 
-`roll` completes when the dice stop on screen. Starting a new roll replaces
-one that is still playing. `DiceRollResult.stats` reports the simulation time,
+`roll` and `rollPool` complete when the dice stop on screen, and
+`skipAnimation` jumps straight to the end. Starting a new roll replaces
+one that is still playing. Without Flutter GPU, rolls throw `DiceRendererUnavailableException`
+instead of crashing, so you can show a fallback. `DiceRollResult.stats` reports the simulation time,
 the steps simulated and the total roll time.
 
 Without a `DiceView`, `simulateDice` and `runDiceSimulation` give you the raw

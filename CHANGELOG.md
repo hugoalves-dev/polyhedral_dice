@@ -1,3 +1,12 @@
+## 0.2.0
+
+- **Breaking:** `DiceRollResult.type` is now `DiceRollResult.dice`, one type
+  per result.
+- `DiceController.rollPool` rolls pools that mix die types, like 2d6 + 1d20.
+- `DiceController.skipAnimation` jumps a roll to its final frame.
+- Without Flutter GPU, `DiceView` no longer throws: rolls fail with
+  `DiceRendererUnavailableException` so apps can fall back.
+
 ## 0.1.0
 
 - First release: d4, d6, d8, d10, d12, d20 and d100 (tens + units pair).
