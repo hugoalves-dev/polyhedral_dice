@@ -238,10 +238,13 @@ class _DiceViewState extends State<DiceView> {
       _scene = Scene();
     } catch (error) {
       // No Flutter GPU: an unsupported device, the flag missing, or tests.
-      _readiness.completeError(DiceRendererUnavailableException(error));
-      _readiness.future.ignore();
+      if (!_readiness.isCompleted) {
+        _readiness.completeError(DiceRendererUnavailableException(error));
+        _readiness.future.ignore();
+      }
       return;
     }
+    if (_readiness.isCompleted) return;
     _readiness.complete();
     if (mounted) setState(() => _ready = true);
   }
@@ -258,6 +261,13 @@ class _DiceViewState extends State<DiceView> {
   @override
   void dispose() {
     if (widget.controller._view == this) widget.controller._view = null;
+    if (!_readiness.isCompleted) {
+      // Release rolls waiting for a scene that will never come.
+      _readiness.completeError(
+        const DiceRendererUnavailableException('DiceView was disposed'),
+      );
+      _readiness.future.ignore();
+    }
     _finishPlayback();
     super.dispose();
   }

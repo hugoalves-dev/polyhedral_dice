@@ -1,3 +1,8 @@
+## 0.2.1
+
+- Disposing a `DiceView` while a roll waits for the scene now fails that roll
+  right away instead of leaving a 10-second timer behind.
+
 ## 0.2.0
 
 - **Breaking:** `DiceRollResult.type` is now `DiceRollResult.dice`, one type
