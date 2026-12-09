@@ -66,6 +66,21 @@ void main() {
     expect(b.poses, a.poses);
   });
 
+  test('yielding to the event loop records the very same roll', () async {
+    final bodies = List.filled(40, DieBody.d20);
+    final plain = await runDiceSimulation(request(bodies));
+    var ticks = 0;
+    final ticker = Stream.periodic(Duration.zero).listen((_) => ticks++);
+    final yielding = await runDiceSimulation(
+      request(bodies),
+      yieldInterval: Duration.zero,
+    );
+    await ticker.cancel();
+    expect(yielding.poses, plain.poses);
+    expect(yielding.values, plain.values);
+    expect(ticks, greaterThan(0), reason: 'other work ran mid-simulation');
+  });
+
   test('large piles still land on the requested values', () async {
     final values = [for (var i = 0; i < 200; i++) 1 + i % 6];
     final recording = await runDiceSimulation(

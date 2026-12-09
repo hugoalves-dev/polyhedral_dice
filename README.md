@@ -14,8 +14,11 @@ true random source.
 ## Features
 
 - d4, d6, d8, d10, d12, d20 and d100 (rolled as a tens die and a units die).
-- Physics off the UI isolate: `DiceController.roll` simulates on a worker
-  isolate (inline on the web) and `DiceView` plays the recording back.
+- Physics off the UI thread: `DiceController.roll` simulates on a worker
+  isolate, and on the web (which has no isolates) in slices of a few
+  milliseconds between frames. `DiceView` plays the recording back.
+- Web support: Rapier runs as WebAssembly and flutter_scene renders with
+  WebGL2. Build with `flutter build web --wasm`.
 - Forced results: pass `results` and each die shows its value. The landed
   face is relabelled by rotating only the mesh with a symmetry of the solid,
   so the trajectory stays physically real.

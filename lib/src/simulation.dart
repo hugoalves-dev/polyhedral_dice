@@ -107,15 +107,29 @@ class DiceRecording {
   );
 }
 
-/// Simulates [request] on a background isolate (inline on the web).
-Future<DiceRecording> simulateDice(DiceSimulationRequest request) =>
-    compute(runDiceSimulation, request, debugLabel: 'polyhedral_dice');
+/// How long the web simulation runs before letting the browser draw a frame.
+const _webYieldInterval = Duration(milliseconds: 8);
+
+/// Simulates [request] off the UI thread.
+///
+/// Native platforms use a background isolate. The web has no isolates, so
+/// the simulation runs on the UI thread in slices of a few milliseconds,
+/// letting the page keep rendering between them.
+Future<DiceRecording> simulateDice(DiceSimulationRequest request) => kIsWeb
+    ? runDiceSimulation(request, yieldInterval: _webYieldInterval)
+    : compute(runDiceSimulation, request, debugLabel: 'polyhedral_dice');
 
 /// Simulates [request] on the calling isolate.
 ///
 /// Rapier runs to rest, every pose is recorded, and each die then gets the
 /// mesh rotation that shows its requested value where its landed face is.
-Future<DiceRecording> runDiceSimulation(DiceSimulationRequest request) async {
+/// With [yieldInterval], the loop returns to the event loop whenever it has
+/// run that long, so other work (such as rendering) can proceed; the
+/// recording is identical either way.
+Future<DiceRecording> runDiceSimulation(
+  DiceSimulationRequest request, {
+  Duration? yieldInterval,
+}) async {
   await RapierWorld.ensureInitialized();
   final watch = Stopwatch()..start();
   final world = RapierWorld(gravity: Vector3(0, -9.81, 0));
@@ -148,7 +162,12 @@ Future<DiceRecording> runDiceSimulation(DiceSimulationRequest request) async {
 
     record();
     var calm = 0;
+    final slice = Stopwatch()..start();
     while (frames <= request.maxSteps && calm < request.settleSteps) {
+      if (yieldInterval != null && slice.elapsed >= yieldInterval) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
+      }
       world.step(dt);
       record();
       calm = handles.every((h) => _isCalm(world, h)) ? calm + 1 : 0;

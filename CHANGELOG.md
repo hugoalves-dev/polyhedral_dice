@@ -1,3 +1,11 @@
+## 0.4.0
+
+- Web: `simulateDice` runs the Rapier WebAssembly simulation in slices of a
+  few milliseconds, so the page keeps rendering during large rolls (the web
+  has no isolates). `runDiceSimulation` takes an optional `yieldInterval`;
+  the recording is identical with or without it.
+- The example app also builds for the web.
+
 ## 0.3.0
 
 - `DiceView.tableColor` can be null for an invisible table: the view stays
