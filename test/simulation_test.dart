@@ -89,6 +89,36 @@ void main() {
     expectShows(recording, values);
   });
 
+  test('crowded narrow tables keep every die inside the walls', () async {
+    // 99 d100 on the table a phone-sized DiceView sets up: the launch
+    // layers stack far above the walls.
+    final (halfWidth, halfDepth) = visibleTable(1.27);
+    final bodies = [
+      for (var i = 0; i < 99; i++) ...[DieBody.d100Tens, DieBody.d100Units],
+    ];
+    final recording = await runDiceSimulation(
+      DiceSimulationRequest(
+        bodies: bodies,
+        launches: scatterDice(
+          bodies.length,
+          math.Random(3),
+          halfWidth: halfWidth,
+          halfDepth: halfDepth,
+        ),
+        halfWidth: halfWidth,
+        halfDepth: halfDepth,
+      ),
+    );
+    final last = recording.frameCount - 1;
+    for (var i = 0; i < bodies.length; i++) {
+      final (position, _) = recording.poseAt(last, i);
+      expect(position.y, greaterThan(0), reason: 'die $i fell through');
+      expect(position.x.abs(), lessThan(halfWidth), reason: 'die $i x');
+      expect(position.z.abs(), lessThan(halfDepth), reason: 'die $i z');
+    }
+    expect(recording.settled, isTrue);
+  });
+
   test('simulateDice runs off the calling isolate', () async {
     final recording = await simulateDice(
       request(List.filled(5, DieBody.d8), values: [1, 2, 3, 4, 5]),

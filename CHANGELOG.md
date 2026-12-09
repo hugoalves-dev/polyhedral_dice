@@ -1,3 +1,12 @@
+## 0.4.1
+
+- The physics table is a closed box: its walls rise above the highest
+  launched die and a lid covers it. Crowded rolls on narrow views no longer
+  throw dice over the walls, where they fell forever and kept the roll from
+  ever settling.
+- `DiceView` sizes the table to what the camera sees, so the dice fill the
+  whole view, edges and bottom included, and none rests out of sight.
+
 ## 0.4.0
 
 - Web: `simulateDice` runs the Rapier WebAssembly simulation in slices of a

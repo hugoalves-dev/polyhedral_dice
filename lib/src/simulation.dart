@@ -134,8 +134,18 @@ Future<DiceRecording> runDiceSimulation(
   final watch = Stopwatch()..start();
   final world = RapierWorld(gravity: Vector3(0, -9.81, 0));
   try {
-    _addArena(world, request.halfWidth, request.halfDepth);
     final count = request.bodies.length;
+    var highest = 0.0;
+    for (var i = 0; i < count; i++) {
+      highest = math.max(highest, request.launches[i * 9 + 1]);
+    }
+    _addArena(
+      world,
+      request.halfWidth,
+      request.halfDepth,
+      // Enclose every launch with room to tumble, so no die leaves the table.
+      math.max(_minArenaHeight, highest + _lidClearance),
+    );
     final handles = [
       for (var i = 0; i < count; i++)
         _addDie(world, request.bodies[i], request.launches, i),
@@ -211,7 +221,20 @@ bool _isCalm(RapierWorld world, int handle) =>
     (world.readBodyLinearVelocity(handle).length2 < 0.04 &&
         world.readBodyAngularVelocity(handle).length2 < 0.3);
 
-void _addArena(RapierWorld world, double halfWidth, double halfDepth) {
+/// Wall height of a roll whose dice all start low.
+const _minArenaHeight = 4.2;
+
+/// Space between the highest launched die and the lid.
+const _lidClearance = 2.0;
+
+/// A floor, four walls and a lid: a closed box, so dice launched in tall
+/// stacks or knocked upwards by the pile always come back to the floor.
+void _addArena(
+  RapierWorld world,
+  double halfWidth,
+  double halfDepth,
+  double height,
+) {
   void box(Vector3 center, Vector3 half, PhysicsMaterial material) {
     final body = world.createBody(
       target: SimplePoseTarget(translation: center),
@@ -226,16 +249,22 @@ void _addArena(RapierWorld world, double halfWidth, double halfDepth) {
 
   const floor = PhysicsMaterial(friction: 0.55, restitution: 0.2);
   const wall = PhysicsMaterial(friction: 0.2, restitution: 0.3);
+  final halfHeight = height / 2 + 0.2;
   box(Vector3(0, -0.1, 0), Vector3(halfWidth, 0.1, halfDepth), floor);
+  box(
+    Vector3(0, height + 0.1, 0),
+    Vector3(halfWidth + 0.2, 0.1, halfDepth + 0.2),
+    wall,
+  );
   for (final side in [-1.0, 1.0]) {
     box(
-      Vector3(side * (halfWidth + 0.1), 2, 0),
-      Vector3(0.1, 2.2, halfDepth + 0.2),
+      Vector3(side * (halfWidth + 0.1), height / 2, 0),
+      Vector3(0.1, halfHeight, halfDepth + 0.2),
       wall,
     );
     box(
-      Vector3(0, 2, side * (halfDepth + 0.1)),
-      Vector3(halfWidth + 0.2, 2.2, 0.1),
+      Vector3(0, height / 2, side * (halfDepth + 0.1)),
+      Vector3(halfWidth + 0.2, halfHeight, 0.1),
       wall,
     );
   }

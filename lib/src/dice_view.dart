@@ -226,16 +226,55 @@ class DiceView extends StatefulWidget {
   State<DiceView> createState() => _DiceViewState();
 }
 
-class _DiceViewState extends State<DiceView> {
-  static const _halfDepth = 3.6;
+/// Where the camera looks at the table from.
+final _eye = vm.Vector3(0, 10.5, 6.8);
+final _lookAt = vm.Vector3(0, 0, 1);
+const _fovY = 45 * vm.degrees2Radians;
 
+/// The camera every [DiceView] renders through.
+@visibleForTesting
+PerspectiveCamera diceCamera() =>
+    PerspectiveCamera(fovRadiansY: _fovY, position: _eye, target: _lookAt);
+
+/// Height of a resting die's center, the plane the visible table is fitted on.
+const _restHeight = 0.5;
+
+/// Room between the walls and the view's edges, so dice resting against a
+/// wall stay in sight.
+const _edgeMargin = 0.75;
+
+/// The largest table, centered on the origin, that the camera sees whole in a
+/// view of [aspect] (width / height). Perspective makes the near edge, at the
+/// bottom of the view, the narrowest, so it sets the width; the depth is the
+/// smaller of the distances to the near and far edges.
+@visibleForTesting
+(double, double) visibleTable(double aspect) {
+  final forward = (_lookAt - _eye)..normalize();
+  final right = vm.Vector3(1, 0, 0);
+  final up = right.cross(forward)..normalize();
+  if (up.y < 0) up.negate();
+  final spread = math.tan(_fovY / 2);
+  (double, double) hit(double screenY) {
+    final ray = forward + up * (screenY * spread);
+    final distance = (_eye.y - _restHeight) / -ray.y;
+    return (distance, _eye.z + ray.z * distance);
+  }
+
+  final (nearDistance, nearZ) = hit(-1);
+  final (_, farZ) = hit(1);
+  final halfWidth = nearDistance * spread * aspect - _edgeMargin;
+  final halfDepth = math.min(nearZ, -farZ) - _edgeMargin;
+  return (halfWidth.clamp(2.4, 12.0), halfDepth);
+}
+
+class _DiceViewState extends State<DiceView> {
   late final Scene _scene;
   final _meshes = <DieBody, Future<Mesh>>{};
   final _dice = <Node>[];
   Node? _table;
   final _readiness = Completer<void>();
   bool _ready = false;
-  (double, double) _arena = (6, _halfDepth);
+  (double, double) _arena = (6, 4.5);
   DiceRecording? _recording;
   Duration? _start;
   Completer<void>? _playing;
@@ -297,9 +336,10 @@ class _DiceViewState extends State<DiceView> {
 
   void _resize(Size size) {
     final aspect = size.height == 0 ? 1.0 : size.width / size.height;
-    final halfWidth = (_halfDepth * aspect * 1.3).clamp(2.4, 8.0);
-    if (_arena.$1 == halfWidth && _table != null) return;
-    _arena = (halfWidth, _halfDepth);
+    final arena = visibleTable(aspect);
+    if (_arena == arena && _table != null) return;
+    _arena = arena;
+    final (halfWidth, halfDepth) = arena;
     if (_table != null) _scene.remove(_table!);
     final tableColor = widget.tableColor;
     _table = tableColor == null
@@ -307,7 +347,7 @@ class _DiceViewState extends State<DiceView> {
             name: 'table',
             // Wider than the arena so shadows near the walls are not clipped.
             mesh: Mesh(
-              PlaneGeometry(width: halfWidth * 3, depth: _halfDepth * 3),
+              PlaneGeometry(width: halfWidth * 3, depth: halfDepth * 3),
               ShadowCatcherMaterial(
                 shadowColor: widget.shadowColor,
                 shadowIntensity: widget.shadowOpacity,
@@ -320,7 +360,7 @@ class _DiceViewState extends State<DiceView> {
             name: 'table',
             localTransform: vm.Matrix4.translation(vm.Vector3(0, -0.1, 0)),
             mesh: Mesh(
-              CuboidGeometry(vm.Vector3(halfWidth * 2, 0.2, _halfDepth * 2)),
+              CuboidGeometry(vm.Vector3(halfWidth * 2, 0.2, halfDepth * 2)),
               UnlitMaterial()
                 ..baseColorFactor = _rgba(tableColor)
                 ..vertexColorWeight = 0,
@@ -473,10 +513,7 @@ class _DiceViewState extends State<DiceView> {
         _resize(constraints.biggest);
         return SceneView(
           _scene,
-          camera: PerspectiveCamera(
-            position: vm.Vector3(0, 10.5, 6.2),
-            target: vm.Vector3(0, 0, 0.4),
-          ),
+          camera: diceCamera(),
           onTick: _onTick,
           warmUp: true,
         );
