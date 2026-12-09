@@ -1,3 +1,12 @@
+## 0.3.0
+
+- `DiceView.tableColor` can be null for an invisible table: the view stays
+  transparent and the floor only catches the dice's shadows, so the dice
+  blend into whatever is behind the widget. Tune it with `shadowColor` and
+  `shadowOpacity`.
+- A directional key light now casts soft dice shadows.
+- The example app uses the invisible table.
+
 ## 0.2.1
 
 - Disposing a `DiceView` while a roll waits for the scene now fails that roll

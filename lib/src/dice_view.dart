@@ -188,6 +188,10 @@ class DiceRendererUnavailableException implements Exception {
 /// Renders the dice a [DiceController] rolls, on a table that fills the
 /// widget.
 ///
+/// With a null [tableColor] the table is invisible: the widget stays
+/// transparent and the floor only shows the dice's shadows, so the dice
+/// appear to land on whatever is behind the view.
+///
 /// Needs Flutter GPU: on Android set the
 /// `io.flutter.embedding.android.EnableFlutterGPU` manifest flag, and on iOS
 /// `FLTEnableFlutterGPU` in Info.plist.
@@ -197,12 +201,23 @@ class DiceView extends StatefulWidget {
     required this.controller,
     this.style = const DiceStyle(),
     this.tableColor = const Color(0xFF1A1229),
+    this.shadowColor = const Color(0xFF05020C),
+    this.shadowOpacity = 0.55,
     this.onFrame,
   });
 
   final DiceController controller;
   final DiceStyle style;
-  final Color tableColor;
+
+  /// Opaque color of the table, or null for an invisible table that only
+  /// catches shadows.
+  final Color? tableColor;
+
+  /// Color of the shadows on an invisible table.
+  final Color shadowColor;
+
+  /// Strength of the shadows on an invisible table, from 0 to 1.
+  final double shadowOpacity;
 
   /// Called every rendered frame with the time since the previous one.
   final void Function(Duration elapsed, double deltaSeconds)? onFrame;
@@ -235,7 +250,15 @@ class _DiceViewState extends State<DiceView> {
   Future<void> _initialize() async {
     try {
       await Scene.initializeStaticResources();
-      _scene = Scene();
+      _scene = Scene()
+        ..directionalLight = DirectionalLight(
+          direction: vm.Vector3(-0.35, -1, -0.45),
+          intensity: 2.2,
+          castsShadow: true,
+          cacheStaticShadows: false,
+          shadowSoftness: 0.25,
+          shadowMaxDistance: 30,
+        );
     } catch (error) {
       // No Flutter GPU: an unsupported device, the flag missing, or tests.
       if (!_readiness.isCompleted) {
@@ -278,16 +301,31 @@ class _DiceViewState extends State<DiceView> {
     if (_arena.$1 == halfWidth && _table != null) return;
     _arena = (halfWidth, _halfDepth);
     if (_table != null) _scene.remove(_table!);
-    _table = Node(
-      name: 'table',
-      localTransform: vm.Matrix4.translation(vm.Vector3(0, -0.1, 0)),
-      mesh: Mesh(
-        CuboidGeometry(vm.Vector3(halfWidth * 2, 0.2, _halfDepth * 2)),
-        UnlitMaterial()
-          ..baseColorFactor = _rgba(widget.tableColor)
-          ..vertexColorWeight = 0,
-      ),
-    );
+    final tableColor = widget.tableColor;
+    _table = tableColor == null
+        ? (Node(
+            name: 'table',
+            // Wider than the arena so shadows near the walls are not clipped.
+            mesh: Mesh(
+              PlaneGeometry(width: halfWidth * 3, depth: _halfDepth * 3),
+              ShadowCatcherMaterial(
+                shadowColor: widget.shadowColor,
+                shadowIntensity: widget.shadowOpacity,
+                aoStrength: 0,
+                softness: 0.4,
+              ),
+            ),
+          )..shadowCastingMode = ShadowCastingMode.off)
+        : Node(
+            name: 'table',
+            localTransform: vm.Matrix4.translation(vm.Vector3(0, -0.1, 0)),
+            mesh: Mesh(
+              CuboidGeometry(vm.Vector3(halfWidth * 2, 0.2, _halfDepth * 2)),
+              UnlitMaterial()
+                ..baseColorFactor = _rgba(tableColor)
+                ..vertexColorWeight = 0,
+            ),
+          );
     _scene.add(_table!);
   }
 

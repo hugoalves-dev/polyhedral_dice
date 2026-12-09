@@ -55,6 +55,10 @@ final controller = DiceController();
 // In your widget tree; the table fills the available space.
 DiceView(controller: controller);
 
+// Or with an invisible table that only shows the dice's shadows, so the
+// dice land on your app's own background.
+DiceView(controller: controller, tableColor: null);
+
 // Let physics decide.
 final natural = await controller.roll(DieType.d20, count: 3);
 print(natural.results); // e.g. [17, 4, 11]

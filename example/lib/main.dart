@@ -217,7 +217,11 @@ class _DiceDemoPageState extends State<DiceDemoPage> {
               ),
             ),
             Expanded(
-              child: DiceView(controller: _controller, onFrame: _onFrame),
+              child: DiceView(
+                controller: _controller,
+                tableColor: null,
+                onFrame: _onFrame,
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
