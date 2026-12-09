@@ -67,10 +67,16 @@ class DiceRollResult {
 /// Physics runs on a background isolate before the dice appear, so the UI
 /// never stalls; [DiceView] then plays the recorded roll back.
 class DiceController extends ChangeNotifier {
-  DiceController({math.Random? random})
+  /// With a [launch], dice are thrown in from that edge; without one they
+  /// start scattered over the table.
+  DiceController({math.Random? random, this.launch})
     : _random = random ?? math.Random.secure();
 
   final math.Random _random;
+
+  /// Where dice enter and how hard they are thrown. Null scatters them over
+  /// the table instead.
+  final DiceThrow? launch;
   _DiceViewState? _view;
   DiceRollResult? _lastResult;
   int _rolls = 0;
@@ -119,12 +125,20 @@ class DiceController extends ChangeNotifier {
       final recording = await simulateDice(
         DiceSimulationRequest(
           bodies: bodies,
-          launches: scatterDice(
-            bodies.length,
-            _random,
-            halfWidth: halfWidth,
-            halfDepth: halfDepth,
-          ),
+          launches: launch == null
+              ? scatterDice(
+                  bodies.length,
+                  _random,
+                  halfWidth: halfWidth,
+                  halfDepth: halfDepth,
+                )
+              : throwDice(
+                  bodies.length,
+                  _random,
+                  launch!,
+                  halfWidth: halfWidth,
+                  halfDepth: halfDepth,
+                ),
           values: results == null
               ? null
               : [

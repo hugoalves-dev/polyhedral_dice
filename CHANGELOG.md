@@ -1,3 +1,14 @@
+## 0.5.0
+
+- `DiceThrow` throws dice in from an edge of the view (`left`, `right`,
+  `top`, `bottom`) or from any point toward any other, with configurable
+  speed, spin and variation between dice. Pass it as
+  `DiceController(launch: ...)`, or build launches with `throwDice`.
+  Without it, dice start scattered over the table as before.
+- Thrown dice leave as a loose handful, so they neither overlap nor move
+  alike, and crowded pools are thrown gently so they settle in a few
+  seconds. Forced results are unaffected by where dice enter.
+
 ## 0.4.1
 
 - The physics table is a closed box: its walls rise above the highest

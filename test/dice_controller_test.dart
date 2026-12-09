@@ -16,6 +16,16 @@ void main() {
     expect(controller.lastResult, same(result));
   });
 
+  test('the throw origin never changes the requested results', () async {
+    const dice = [DieType.d6, DieType.d20, DieType.d10];
+    for (final launch in [null, DiceThrow.left, DiceThrow.top]) {
+      final controller = DiceController(random: math.Random(4), launch: launch);
+      final result = await controller.rollPool(dice, results: [2, 19, 7]);
+      expect(result.results, [2, 19, 7]);
+      expect(result.stats.settled, isTrue);
+    }
+  });
+
   test('roll rejects results that do not match the dice', () {
     final controller = DiceController();
     expect(

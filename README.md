@@ -22,6 +22,9 @@ true random source.
 - Forced results: pass `results` and each die shows its value. The landed
   face is relabelled by rotating only the mesh with a symmetry of the solid,
   so the trajectory stays physically real.
+- Hand throws: with a `DiceThrow`, dice fly in from an edge of the view
+  (left, right, top, bottom or any point) and bounce off the floor, the
+  walls and each other before they settle.
 - Generated textures: no image assets; colors are configurable with
   `DiceStyle`.
 - Deterministic: the same launch always produces the same recording.
@@ -79,6 +82,14 @@ print(forced.stats.simulationTime);
 final pool = await controller.rollPool(
   [DieType.d6, DieType.d6, DieType.d20],
   results: [3, 5, 19],
+);
+
+// Throw the dice in from the left edge instead of scattering them.
+final thrower = DiceController(launch: DiceThrow.left);
+
+// Or from any point, toward any other, with your own speed and spin.
+final custom = DiceController(
+  launch: const DiceThrow(originX: 1, originZ: 1, targetX: -0.5, speed: 7),
 );
 ```
 

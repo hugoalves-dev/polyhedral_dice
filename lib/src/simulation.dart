@@ -355,3 +355,155 @@ Float64List scatterDice(
   }
   return launches;
 }
+
+/// Where dice enter the table and how hard they are thrown, for
+/// [throwDice] and [DiceController].
+///
+/// Points are as the [DiceView] shows the table: `-1` and `1` are its left
+/// and right edges for x, and its top (far) and bottom (near) edges for z.
+/// Dice start just inside the edge nearest [originX], [originZ] and fly
+/// toward [targetX], [targetZ].
+@immutable
+class DiceThrow {
+  const DiceThrow({
+    required this.originX,
+    required this.originZ,
+    this.targetX = 0,
+    this.targetZ = 0,
+    this.speed = 6,
+    this.spin = 14,
+    this.variation = 0.35,
+  }) : assert(speed > 0),
+       assert(spin >= 0),
+       assert(variation >= 0 && variation < 1);
+
+  /// Thrown from the left edge toward the middle.
+  static const left = DiceThrow(originX: -1, originZ: 0);
+
+  /// Thrown from the right edge toward the middle.
+  static const right = DiceThrow(originX: 1, originZ: 0);
+
+  /// Thrown from the far edge, the top of the view, toward the middle.
+  static const top = DiceThrow(originX: 0, originZ: -1);
+
+  /// Thrown from the near edge, the bottom of the view, toward the middle.
+  static const bottom = DiceThrow(originX: 0, originZ: 1);
+
+  final double originX;
+  final double originZ;
+  final double targetX;
+  final double targetZ;
+
+  /// Horizontal launch speed, in table units per second.
+  final double speed;
+
+  /// Largest random spin, in radians per second, on top of the forward
+  /// tumble.
+  final double spin;
+
+  /// Share by which each die's speed and heading vary from the others.
+  final double variation;
+}
+
+/// Distance kept between a thrown die's center and the walls.
+const _throwInset = 0.8;
+
+/// Lines up [count] dice just inside the edge [launch] names and throws
+/// them across a [halfWidth] x [halfDepth] table. Returns the 9-double launch
+/// layout [DiceSimulationRequest.launches] expects.
+///
+/// Dice start in a loose handful: a few abreast, then up to three layers,
+/// and only then rows further in, so a big pool never stacks into a tower.
+Float64List throwDice(
+  int count,
+  math.Random random,
+  DiceThrow launch, {
+  double halfWidth = 6,
+  double halfDepth = 4.5,
+}) {
+  const spacing = 1.5;
+  const maxLayers = 3;
+  final innerX = math.max(0.0, halfWidth - _throwInset);
+  final innerZ = math.max(0.0, halfDepth - _throwInset);
+  // The view looks at the table mirrored: world +x is the view's left.
+  final startX = -launch.originX.clamp(-1.0, 1.0) * innerX;
+  final startZ = launch.originZ.clamp(-1.0, 1.0) * innerZ;
+
+  var dirX = -launch.targetX.clamp(-1.0, 1.0) * innerX - startX;
+  var dirZ = launch.targetZ.clamp(-1.0, 1.0) * innerZ - startZ;
+  final length = math.sqrt(dirX * dirX + dirZ * dirZ);
+  if (length < 1e-6) {
+    dirX = 1;
+    dirZ = 0;
+  } else {
+    dirX /= length;
+    dirZ /= length;
+  }
+  // Across the throw.
+  final sideX = -dirZ;
+  final sideZ = dirX;
+
+  // How far a ray from the start runs inside the table.
+  double reach(double x, double z, double dx, double dz) {
+    var t = double.infinity;
+    if (dx.abs() > 1e-9) {
+      t = math.min(t, ((dx > 0 ? innerX : -innerX) - x) / dx);
+    }
+    if (dz.abs() > 1e-9) {
+      t = math.min(t, ((dz > 0 ? innerZ : -innerZ) - z) / dz);
+    }
+    return math.max(0, t);
+  }
+
+  final sideMin = -reach(startX, startZ, -sideX, -sideZ);
+  final sideMax = reach(startX, startZ, sideX, sideZ);
+  final forward = reach(startX, startZ, dirX, dirZ);
+  final maxColumns = ((sideMax - sideMin) / spacing).floor() + 1;
+  final columns = math.max(
+    1,
+    math.min(maxColumns, math.sqrt(count / maxLayers).ceil() + 1),
+  );
+  // Room for the stagger and jitter, so the last row stays inside.
+  final maxRows = math.max(1, ((forward - 0.9) / spacing).floor() + 1);
+  final rows = math.min(
+    maxRows,
+    math.max(1, (count / (columns * maxLayers)).ceil()),
+  );
+  final perLayer = columns * rows;
+  // A pool that fills the table and stacks past [maxLayers] has no room to
+  // fly; throwing it gently keeps the pile from churning for seconds.
+  final crowd = math.min(1.0, maxLayers / (count / perLayer).ceil());
+  final sideStart = (sideMin + sideMax) / 2 - (columns - 1) / 2 * spacing;
+
+  double centered(double scale) => (random.nextDouble() - 0.5) * scale;
+  double vary() => 1 + centered(2 * launch.variation);
+  final launches = Float64List(count * 9);
+  for (var i = 0; i < count; i++) {
+    final slot = i % perLayer;
+    // Jitter breaks up the grid; it stays well below the spacing, so dice
+    // never start overlapping.
+    final across = sideStart + (slot % columns) * spacing + centered(0.24);
+    // Every other column starts half a row ahead, so dice leave as a
+    // handful rather than a straight line.
+    final stagger = (slot % columns).isOdd ? spacing / 2 : 0.0;
+    final along = (slot ~/ columns) * spacing + stagger + centered(0.24).abs();
+    // Dice that start further in have less table ahead, so they go slower;
+    // a crowded pool then spreads out instead of churning for seconds.
+    final room = forward <= 0 ? 1.0 : 1 - along / forward;
+    final speed = launch.speed * crowd * vary() * room.clamp(0.25, 1.0);
+    final drift = centered(launch.variation) * speed;
+    final tumble = speed * 1.6;
+    launches.setAll(i * 9, [
+      startX + sideX * across + dirX * along,
+      0.9 + i ~/ perLayer * 1.4,
+      startZ + sideZ * across + dirZ * along,
+      dirX * speed + sideX * drift,
+      1.5 + random.nextDouble() * 2,
+      dirZ * speed + sideZ * drift,
+      dirZ * tumble + centered(launch.spin),
+      centered(launch.spin),
+      -dirX * tumble + centered(launch.spin),
+    ]);
+  }
+  return launches;
+}
